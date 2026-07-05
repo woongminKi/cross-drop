@@ -11,6 +11,7 @@ typedef TransferRequestHandler = Future<bool> Function(
     Device sender, List<FileMetadata> files);
 typedef TransferProgressHandler = void Function(
     String sessionId, double progress, int currentFileIndex);
+typedef ClipboardReceiveHandler = Future<bool> Function(Device sender, String text);
 
 /// HTTP-based file transfer server
 class TransferServer {
@@ -22,6 +23,7 @@ class TransferServer {
 
   TransferRequestHandler? onTransferRequest;
   TransferProgressHandler? onTransferProgress;
+  ClipboardReceiveHandler? onClipboardReceived;
 
   void setCurrentDevice(Device device) {
     _currentDevice = device;
@@ -55,6 +57,8 @@ class TransferServer {
         await _handleTransferReject(request);
       } else if (method == 'POST' && path.startsWith('/transfer/') && path.endsWith('/file')) {
         await _handleFileUpload(request);
+      } else if (method == 'POST' && path == '/clipboard') {
+        await _handleClipboard(request);
       } else {
         request.response.statusCode = HttpStatus.notFound;
         request.response.write('Not Found');
@@ -252,6 +256,31 @@ class TransferServer {
       'status': 'success',
       'path': file.path,
     }));
+  }
+
+  Future<void> _handleClipboard(HttpRequest request) async {
+    final body = await utf8.decoder.bind(request).join();
+    final json = jsonDecode(body) as Map<String, dynamic>;
+
+    final senderJson = json['sender'] as Map<String, dynamic>?;
+    final text = json['text'] as String? ?? '';
+
+    if (senderJson == null || text.isEmpty) {
+      request.response.statusCode = HttpStatus.badRequest;
+      request.response.write(jsonEncode({'status': 'invalid'}));
+      return;
+    }
+
+    final sender = Device.fromJson(senderJson);
+    final accepted = await onClipboardReceived?.call(sender, text) ?? false;
+
+    if (accepted) {
+      request.response.statusCode = HttpStatus.ok;
+      request.response.write(jsonEncode({'status': 'accepted'}));
+    } else {
+      request.response.statusCode = HttpStatus.forbidden;
+      request.response.write(jsonEncode({'status': 'rejected'}));
+    }
   }
 
   String? _extractSessionId(String path) {
