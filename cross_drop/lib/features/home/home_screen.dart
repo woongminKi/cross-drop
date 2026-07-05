@@ -1,11 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../core/models/device.dart';
 import '../../core/providers/providers.dart';
+import '../../core/services/clipboard_sync_service.dart';
 import '../../core/services/file_sharing_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../shared/widgets/device_card.dart';
@@ -137,6 +139,142 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // Start web server for QR-based file transfer
     await webServer.start(currentDevice);
+
+    // Wire clipboard sync
+    final clipboardService = ref.read(clipboardSyncServiceProvider);
+    transferServer.onClipboardReceived = (sender, text) async {
+      final accepted = await clipboardService.handleIncoming(sender, text);
+      if (accepted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${sender.name}의 클립보드를 받았습니다')));
+      }
+      return accepted;
+    };
+    clipboardService.onReceivePrompt = _showClipboardReceiveDialog;
+    clipboardService.onlineDevices =
+        () => ref.read(discoveryServiceProvider).devices;
+    await clipboardService.loadHistory();
+    clipboardService.syncWatchState();
+  }
+
+  Future<bool> _showClipboardReceiveDialog(Device sender, String text) async {
+    if (!mounted) return false;
+    bool alwaysAllow = false;
+    final preview = text.length > 100 ? '${text.substring(0, 100)}…' : text;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('${sender.name}의 클립보드'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(preview),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('이 기기 항상 허용'),
+                value: alwaysAllow,
+                onChanged: (v) => setDialogState(() => alwaysAllow = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('거절'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('클립보드에 복사'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == true && alwaysAllow) {
+      await ref
+          .read(settingsProvider.notifier)
+          .addClipboardAllowedDevice(sender.id);
+    }
+    return result ?? false;
+  }
+
+  Future<void> _sendClipboard() async {
+    final devices = ref.read(discoveryServiceProvider).devices;
+    if (devices.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('주변에 발견된 기기가 없습니다')));
+      return;
+    }
+
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (text.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('클립보드에 텍스트가 없습니다')));
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    final target = devices.length == 1
+        ? devices.first
+        : await showDialog<Device>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: const Text('클립보드를 보낼 기기'),
+              children: devices
+                  .map((d) => SimpleDialogOption(
+                        onPressed: () => Navigator.of(context).pop(d),
+                        child: Text('${d.platform.icon} ${d.name}'),
+                      ))
+                  .toList(),
+            ),
+          );
+    if (target == null || !mounted) return;
+
+    final result =
+        await ref.read(clipboardSyncServiceProvider).sendTo(target, text);
+    if (!mounted) return;
+
+    switch (result) {
+      case ClipboardSendResult.sent:
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${target.name}(으)로 클립보드를 보냈습니다')));
+      case ClipboardSendResult.rejected:
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('상대 기기가 클립보드 수신을 거절했습니다')));
+      case ClipboardSendResult.quotaExceeded:
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('무료 전송 한도 도달'),
+            content: const Text(
+                '무료 플랜은 클립보드 전송이 하루 3회입니다.\nPro로 업그레이드하면 무제한 전송과 자동 동기화를 사용할 수 있습니다.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('확인'),
+              ),
+            ],
+          ),
+        );
+      case ClipboardSendResult.failed:
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('클립보드 전송에 실패했습니다')));
+    }
   }
 
   Future<void> _selectAndSendFiles(Device? targetDevice) async {
@@ -288,6 +426,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       appBar: AppBar(
         title: const Text('CrossDrop'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.content_paste_go),
+            tooltip: '클립보드 보내기',
+            onPressed: _sendClipboard,
+          ),
           IconButton(
             icon: const Icon(Icons.qr_code_scanner),
             onPressed: () {
