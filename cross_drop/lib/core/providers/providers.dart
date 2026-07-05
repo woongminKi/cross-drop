@@ -4,7 +4,9 @@ import '../models/transfer_session.dart';
 import '../network/discovery_service.dart';
 import '../network/transfer_server.dart';
 import '../network/web_server.dart';
+import '../services/clipboard_sync_service.dart';
 import '../services/device_service.dart';
+import '../services/entitlement_service.dart';
 import '../services/file_transfer_service.dart';
 import '../services/file_sharing_service.dart';
 import '../services/settings_service.dart';
@@ -39,6 +41,32 @@ class SettingsNotifier extends StateNotifier<AppSettings?> {
 
   Future<void> setDarkMode(bool value) async {
     await SettingsService.instance.setDarkMode(value);
+    state = SettingsService.instance.settings;
+  }
+
+  Future<void> setPremium(bool value) async {
+    await SettingsService.instance
+        .updateSettings(SettingsService.instance.settings.copyWith(isPremium: value));
+    state = SettingsService.instance.settings;
+  }
+
+  Future<void> setClipboardReceiveEnabled(bool value) async {
+    await SettingsService.instance.updateSettings(
+        SettingsService.instance.settings.copyWith(clipboardReceiveEnabled: value));
+    state = SettingsService.instance.settings;
+  }
+
+  Future<void> setClipboardAutoSync(bool value) async {
+    await SettingsService.instance.updateSettings(
+        SettingsService.instance.settings.copyWith(clipboardAutoSync: value));
+    state = SettingsService.instance.settings;
+  }
+
+  Future<void> addClipboardAllowedDevice(String deviceId) async {
+    final current = SettingsService.instance.settings;
+    if (current.clipboardAllowedDeviceIds.contains(deviceId)) return;
+    await SettingsService.instance.updateSettings(current.copyWith(
+        clipboardAllowedDeviceIds: [...current.clipboardAllowedDeviceIds, deviceId]));
     state = SettingsService.instance.settings;
   }
 }
@@ -123,4 +151,17 @@ final autoAcceptProvider = Provider<bool>((ref) {
 final savePathProvider = Provider<String>((ref) {
   final settings = ref.watch(settingsProvider);
   return settings?.savePath ?? '~/Downloads/CrossDrop';
+});
+
+// Entitlement (premium gate) Provider
+final entitlementServiceProvider = Provider<EntitlementService>((ref) {
+  return EntitlementService(SettingsService.instance);
+});
+
+// Clipboard Sync Service Provider
+final clipboardSyncServiceProvider = Provider<ClipboardSyncService>((ref) {
+  final service =
+      ClipboardSyncService(entitlementService: ref.watch(entitlementServiceProvider));
+  ref.onDispose(() => service.dispose());
+  return service;
 });
