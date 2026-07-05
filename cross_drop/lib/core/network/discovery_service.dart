@@ -51,7 +51,8 @@ class DiscoveryService {
         InternetAddress.anyIPv4,
         _udpPort,
         reuseAddress: true,
-        reusePort: true,
+        // reusePort is not supported on Windows and throws SocketException
+        reusePort: !Platform.isWindows,
       );
 
       // Enable broadcast
@@ -72,7 +73,7 @@ class DiscoveryService {
           InternetAddress.anyIPv4,
           _udpPort + 1,
           reuseAddress: true,
-          reusePort: true,
+          reusePort: !Platform.isWindows,
         );
         _udpSocket!.broadcastEnabled = true;
         _udpSocket!.listen((event) {
