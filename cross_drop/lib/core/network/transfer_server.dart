@@ -260,7 +260,9 @@ class TransferServer {
 
   Future<void> _handleClipboard(HttpRequest request) async {
     // Clipboard sync is text-only; cap the body at 1 MiB.
-    if (request.contentLength > 1024 * 1024) {
+    // contentLength is -1 when the header is absent — reject that too,
+    // otherwise the cap is bypassed into an unbounded read.
+    if (request.contentLength < 0 || request.contentLength > 1024 * 1024) {
       request.response.statusCode = HttpStatus.badRequest;
       request.response.write(jsonEncode({'status': 'invalid'}));
       return;

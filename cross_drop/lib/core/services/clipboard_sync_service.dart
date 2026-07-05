@@ -157,8 +157,14 @@ class ClipboardSyncService with ClipboardListener {
         settings.clipboardAutoSync;
     if (shouldWatch && !_watching) {
       _watching = true;
-      clipboardWatcher.addListener(this);
-      clipboardWatcher.start();
+      // Seed the guard with current clipboard content so enabling auto-sync
+      // never broadcasts text copied before the toggle (privacy).
+      Clipboard.getData(Clipboard.kTextPlain).then((data) {
+        final current = data?.text ?? '';
+        if (current.isNotEmpty) loopGuard.markExternal(current);
+        clipboardWatcher.addListener(this);
+        clipboardWatcher.start();
+      });
     } else if (!shouldWatch && _watching) {
       _stopWatching();
     }
