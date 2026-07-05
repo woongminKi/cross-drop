@@ -15,6 +15,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   int _versionTapCount = 0;
+  DateTime? _lastVersionTap;
 
   @override
   Widget build(BuildContext context) {
@@ -194,6 +195,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: const Text('버전'),
                   subtitle: Text(isPremium ? '1.0.0 (Pro)' : '1.0.0'),
                   onTap: () async {
+                    final now = DateTime.now();
+                    if (_lastVersionTap != null &&
+                        now.difference(_lastVersionTap!) >
+                            const Duration(seconds: 2)) {
+                      _versionTapCount = 0;
+                    }
+                    _lastVersionTap = now;
                     _versionTapCount++;
                     if (_versionTapCount >= 7) {
                       _versionTapCount = 0;

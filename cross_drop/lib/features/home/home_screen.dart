@@ -25,12 +25,23 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _isInitialized = false;
+  bool _clipboardDialogOpen = false;
 
   @override
   void initState() {
     super.initState();
     _initServices();
     _listenToSettingsChanges();
+  }
+
+  @override
+  void dispose() {
+    // Release long-lived callbacks so a disposed screen never receives events
+    ref.read(transferServerProvider).onClipboardReceived = null;
+    final clipboardService = ref.read(clipboardSyncServiceProvider);
+    clipboardService.onReceivePrompt = null;
+    clipboardService.onlineDevices = null;
+    super.dispose();
   }
 
   void _listenToSettingsChanges() {
@@ -145,8 +156,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     transferServer.onClipboardReceived = (sender, text) async {
       final accepted = await clipboardService.handleIncoming(sender, text);
       if (accepted && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('${sender.name}의 클립보드를 받았습니다')));
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+              content: Text('${sender.name}의 클립보드를 받았습니다')));
       }
       return accepted;
     };
@@ -159,55 +172,65 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<bool> _showClipboardReceiveDialog(Device sender, String text) async {
     if (!mounted) return false;
+    // Reject a second inbound clipboard while a dialog is already open
+    // (sender receives 403) — acceptable v1 behavior.
+    if (_clipboardDialogOpen) return false;
+    _clipboardDialogOpen = true;
     bool alwaysAllow = false;
     final preview = text.length > 100 ? '${text.substring(0, 100)}…' : text;
 
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text('${sender.name}의 클립보드'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
+    try {
+      final result = await showDialog<bool>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text('${sender.name}의 클립보드'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color:
+                        Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(preview),
                 ),
-                child: Text(preview),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('이 기기 항상 허용'),
+                  value: alwaysAllow,
+                  onChanged: (v) =>
+                      setDialogState(() => alwaysAllow = v ?? false),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('거절'),
               ),
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('이 기기 항상 허용'),
-                value: alwaysAllow,
-                onChanged: (v) => setDialogState(() => alwaysAllow = v ?? false),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('클립보드에 복사'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('거절'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('클립보드에 복사'),
-            ),
-          ],
         ),
-      ),
-    );
+      );
 
-    if (result == true && alwaysAllow) {
-      await ref
-          .read(settingsProvider.notifier)
-          .addClipboardAllowedDevice(sender.id);
+      if (result == true && alwaysAllow) {
+        await ref
+            .read(settingsProvider.notifier)
+            .addClipboardAllowedDevice(sender.id);
+      }
+      return result ?? false;
+    } finally {
+      _clipboardDialogOpen = false;
     }
-    return result ?? false;
   }
 
   Future<void> _sendClipboard() async {
