@@ -27,7 +27,7 @@ class AppSettings {
     this.clipboardSendCount = 0,
     this.clipboardSendDate = '',
     List<String>? clipboardAllowedDeviceIds,
-  }) : clipboardAllowedDeviceIds = clipboardAllowedDeviceIds ?? [];
+  }) : clipboardAllowedDeviceIds = List<String>.from(clipboardAllowedDeviceIds ?? []);
 
   Map<String, dynamic> toJson() => {
         'deviceName': deviceName,
@@ -85,7 +85,7 @@ class AppSettings {
       clipboardSendCount: clipboardSendCount ?? this.clipboardSendCount,
       clipboardSendDate: clipboardSendDate ?? this.clipboardSendDate,
       clipboardAllowedDeviceIds:
-          clipboardAllowedDeviceIds ?? this.clipboardAllowedDeviceIds,
+          List<String>.from(clipboardAllowedDeviceIds ?? this.clipboardAllowedDeviceIds),
     );
   }
 }

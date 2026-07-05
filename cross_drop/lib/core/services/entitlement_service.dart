@@ -4,7 +4,8 @@ import 'settings_service.dart';
 class ClipboardQuota {
   static const int freeDailyLimit = 3;
 
-  static String dateKey(DateTime d) => '${d.year}-${d.month}-${d.day}';
+  static String dateKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   static bool canSend({
     required bool isPremium,
@@ -46,6 +47,7 @@ class EntitlementService {
     );
   }
 
+  /// Records one clipboard send against today's quota; no-op for premium users (premium has no quota).
   Future<void> recordClipboardSend({DateTime? now}) async {
     final s = _settingsService.settings;
     if (s.isPremium) return;

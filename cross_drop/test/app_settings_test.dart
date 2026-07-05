@@ -21,7 +21,7 @@ void main() {
         clipboardReceiveEnabled: true,
         clipboardAutoSync: true,
         clipboardSendCount: 2,
-        clipboardSendDate: '2026-7-5',
+        clipboardSendDate: '2026-07-05',
         clipboardAllowedDeviceIds: ['dev-1', 'dev-2'],
       );
       final restored = AppSettings.fromJson(s.toJson());
@@ -29,7 +29,7 @@ void main() {
       expect(restored.clipboardReceiveEnabled, true);
       expect(restored.clipboardAutoSync, true);
       expect(restored.clipboardSendCount, 2);
-      expect(restored.clipboardSendDate, '2026-7-5');
+      expect(restored.clipboardSendDate, '2026-07-05');
       expect(restored.clipboardAllowedDeviceIds, ['dev-1', 'dev-2']);
     });
 
@@ -41,9 +41,9 @@ void main() {
 
     test('copyWith updates only given clipboard fields', () {
       final s = AppSettings(deviceName: 'test', savePath: '/tmp');
-      final updated = s.copyWith(clipboardSendCount: 3, clipboardSendDate: '2026-7-5');
+      final updated = s.copyWith(clipboardSendCount: 3, clipboardSendDate: '2026-07-05');
       expect(updated.clipboardSendCount, 3);
-      expect(updated.clipboardSendDate, '2026-7-5');
+      expect(updated.clipboardSendDate, '2026-07-05');
       expect(updated.deviceName, 'test');
       expect(updated.isPremium, false);
     });
