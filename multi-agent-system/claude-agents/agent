@@ -1,0 +1,169 @@
+#!/bin/bash
+
+# Multi-Agent System using Claude Code
+# Usage: ./agent <agent-name> "<task>"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROMPTS_DIR="$SCRIPT_DIR/prompts"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
+
+# Available agents
+AGENTS=("planner" "designer" "frontend" "backend" "qa")
+
+show_help() {
+    echo -e "${BLUE}Multi-Agent System using Claude Code${NC}"
+    echo ""
+    echo "Usage: ./agent <agent-name> \"<task>\""
+    echo ""
+    echo "Available agents:"
+    echo -e "  ${GREEN}planner${NC}   - 요구사항 분석, 아키텍처 설계, 태스크 분배"
+    echo -e "  ${GREEN}designer${NC}  - UI/UX 설계, 디자인 시스템, 와이어프레임"
+    echo -e "  ${GREEN}frontend${NC}  - React/TypeScript UI 구현"
+    echo -e "  ${GREEN}backend${NC}   - API 설계, DB 스키마, 비즈니스 로직"
+    echo -e "  ${GREEN}qa${NC}        - 코드 리뷰, 테스트 작성, 보안 검사"
+    echo ""
+    echo "Examples:"
+    echo "  ./agent planner \"할일 관리 앱의 요구사항을 분석해줘\""
+    echo "  ./agent designer \"할일 앱의 디자인 시스템을 만들어줘\""
+    echo "  ./agent frontend \"TodoItem 컴포넌트를 만들어줘\""
+    echo "  ./agent backend \"할일 CRUD API를 설계해줘\""
+    echo "  ./agent qa \"이 코드를 리뷰해줘: ...\""
+    echo ""
+    echo "Options:"
+    echo "  -h, --help     Show this help message"
+    echo "  -l, --list     List available agents"
+    echo "  -p, --print    Print agent prompt without executing"
+}
+
+list_agents() {
+    echo -e "${BLUE}Available Agents:${NC}"
+    echo ""
+    for agent in "${AGENTS[@]}"; do
+        case $agent in
+            planner)
+                echo -e "  ${GREEN}planner${NC}   - 📋 요구사항 분석, 아키텍처 설계, 태스크 분배"
+                ;;
+            designer)
+                echo -e "  ${GREEN}designer${NC}  - 🎨 UI/UX 설계, 디자인 시스템, 와이어프레임"
+                ;;
+            frontend)
+                echo -e "  ${GREEN}frontend${NC}  - ⚛️  React/TypeScript UI 구현"
+                ;;
+            backend)
+                echo -e "  ${GREEN}backend${NC}   - 🔧 API 설계, DB 스키마, 비즈니스 로직"
+                ;;
+            qa)
+                echo -e "  ${GREEN}qa${NC}        - 🧪 코드 리뷰, 테스트 작성, 보안 검사"
+                ;;
+        esac
+    done
+    echo ""
+}
+
+is_valid_agent() {
+    local agent=$1
+    for valid_agent in "${AGENTS[@]}"; do
+        if [[ "$valid_agent" == "$agent" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Parse arguments
+PRINT_ONLY=false
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h|--help)
+            show_help
+            exit 0
+            ;;
+        -l|--list)
+            list_agents
+            exit 0
+            ;;
+        -p|--print)
+            PRINT_ONLY=true
+            shift
+            ;;
+        *)
+            break
+            ;;
+    esac
+done
+
+# Check arguments
+if [[ $# -lt 1 ]]; then
+    show_help
+    exit 1
+fi
+
+AGENT_NAME=$1
+TASK=${2:-""}
+
+# Validate agent name
+if ! is_valid_agent "$AGENT_NAME"; then
+    echo -e "${RED}Error: Unknown agent '$AGENT_NAME'${NC}"
+    echo ""
+    list_agents
+    exit 1
+fi
+
+# Get prompt file
+PROMPT_FILE="$PROMPTS_DIR/$AGENT_NAME.md"
+
+if [[ ! -f "$PROMPT_FILE" ]]; then
+    echo -e "${RED}Error: Prompt file not found: $PROMPT_FILE${NC}"
+    exit 1
+fi
+
+# Read prompt
+SYSTEM_PROMPT=$(cat "$PROMPT_FILE")
+
+# Print only mode
+if [[ "$PRINT_ONLY" == true ]]; then
+    echo -e "${BLUE}=== $AGENT_NAME Agent Prompt ===${NC}"
+    echo ""
+    echo "$SYSTEM_PROMPT"
+    exit 0
+fi
+
+# Check if task is provided
+if [[ -z "$TASK" ]]; then
+    echo -e "${YELLOW}No task provided. Starting interactive mode...${NC}"
+    echo -e "${BLUE}Agent: $AGENT_NAME${NC}"
+    echo ""
+
+    # Interactive mode - just print instructions
+    echo "현재 디렉토리에서 claude 명령을 실행하세요:"
+    echo ""
+    echo -e "${GREEN}claude \"$AGENT_NAME 역할로: <your task here>\"${NC}"
+    echo ""
+    echo "또는 시스템 프롬프트를 포함하려면:"
+    echo ""
+    echo -e "${GREEN}claude -p \"$PROMPT_FILE\" \"<your task here>\"${NC}"
+    exit 0
+fi
+
+# Execute with Claude Code
+echo -e "${BLUE}🤖 Agent: $AGENT_NAME${NC}"
+echo -e "${YELLOW}📝 Task: $TASK${NC}"
+echo ""
+
+# Build the full prompt
+FULL_PROMPT="$SYSTEM_PROMPT
+
+---
+
+## 사용자 요청
+$TASK"
+
+# Run claude with the prompt
+claude "$FULL_PROMPT"

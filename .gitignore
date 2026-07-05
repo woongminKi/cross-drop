@@ -1,0 +1,7 @@
+.DS_Store
+.omc/
+
+# multi-agent-system (Node)
+multi-agent-system/node_modules/
+multi-agent-system/dist/
+multi-agent-system/.env

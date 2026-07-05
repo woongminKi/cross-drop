@@ -1,0 +1,298 @@
+#!/bin/bash
+
+# Multi-Agent Workflow using Claude Code
+# 요구사항을 입력하면 5개 에이전트가 순차적으로 협업하여 작업을 완료합니다.
+# 각 에이전트는 이전 에이전트의 결과 요약을 참조합니다.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROMPTS_DIR="$SCRIPT_DIR/prompts"
+OUTPUT_DIR="$SCRIPT_DIR/output"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m'
+
+show_help() {
+    echo -e "${BLUE}${BOLD}Multi-Agent Workflow${NC}"
+    echo ""
+    echo "Usage: ./workflow \"<requirements>\""
+    echo ""
+    echo -e "${YELLOW}요구사항을 한 번만 입력하면 5개 에이전트가 순차적으로 협업합니다.${NC}"
+    echo ""
+    echo "Workflow Pipeline:"
+    echo "  ┌─────────────────────────────────────────────────────────┐"
+    echo "  │  Requirements                                           │"
+    echo "  └─────────────────┬───────────────────────────────────────┘"
+    echo "                    ▼"
+    echo "  ┌─────────────────────────────────────────────────────────┐"
+    echo "  │  1. Planner  → 요구사항 분석 & 아키텍처 설계            │"
+    echo "  └─────────────────┬───────────────────────────────────────┘"
+    echo "                    ▼"
+    echo "  ┌─────────────────────────────────────────────────────────┐"
+    echo "  │  2. Designer → 디자인 시스템 & 컴포넌트 명세            │"
+    echo "  └─────────────────┬───────────────────────────────────────┘"
+    echo "                    ▼"
+    echo "  ┌─────────────────────────────────────────────────────────┐"
+    echo "  │  3. Backend  → API & DB 스키마 설계                     │"
+    echo "  └─────────────────┬───────────────────────────────────────┘"
+    echo "                    ▼"
+    echo "  ┌─────────────────────────────────────────────────────────┐"
+    echo "  │  4. Frontend → UI 컴포넌트 구현                         │"
+    echo "  └─────────────────┬───────────────────────────────────────┘"
+    echo "                    ▼"
+    echo "  ┌─────────────────────────────────────────────────────────┐"
+    echo "  │  5. QA       → 코드 리뷰 & 테스트                       │"
+    echo "  └─────────────────────────────────────────────────────────┘"
+    echo ""
+    echo "Example:"
+    echo "  ./workflow \"할일 관리 앱을 만들어줘\""
+    echo "  ./workflow \"사용자 로그인 기능이 있는 블로그 만들어줘\""
+}
+
+# 에이전트 실행 함수
+run_agent() {
+    local agent_name=$1
+    local prompt=$2
+    local prompt_file="$PROMPTS_DIR/$agent_name.md"
+
+    if [[ ! -f "$prompt_file" ]]; then
+        echo -e "${RED}Error: Prompt file not found: $prompt_file${NC}"
+        return 1
+    fi
+
+    local system_prompt=$(cat "$prompt_file")
+    local full_prompt="$system_prompt
+
+---
+
+$prompt"
+
+    claude "$full_prompt"
+}
+
+# 결과에서 핵심 정보만 추출하는 함수 (컨텍스트 축소용)
+extract_summary() {
+    local content=$1
+    local max_lines=${2:-100}
+
+    # 핵심 섹션만 추출 (헤더, 테이블, 코드 블록의 첫 부분)
+    echo "$content" | head -n "$max_lines"
+}
+
+if [[ $# -lt 1 ]] || [[ "$1" == "-h" ]] || [[ "$1" == "--help" ]]; then
+    show_help
+    exit 0
+fi
+
+REQUIREMENTS="$1"
+
+# Create output directory
+mkdir -p "$OUTPUT_DIR"
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+PROJECT_DIR="$OUTPUT_DIR/project_$TIMESTAMP"
+mkdir -p "$PROJECT_DIR"
+
+echo ""
+echo -e "${BLUE}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${BLUE}${BOLD}🚀 Multi-Agent Development Workflow${NC}"
+echo -e "${BLUE}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+echo -e "${YELLOW}📋 요구사항:${NC} $REQUIREMENTS"
+echo -e "${YELLOW}📁 출력 폴더:${NC} $PROJECT_DIR"
+echo ""
+
+# ============================================================
+# Step 1: PLANNER
+# ============================================================
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}${BOLD}📍 Step 1/5: PLANNER - 요구사항 분석 & 아키텍처 설계${NC}"
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+
+PLANNER_PROMPT="## 사용자 요구사항
+$REQUIREMENTS
+
+## 작업 지시
+위 요구사항을 분석하고 **간결하게** 다음 내용을 작성해주세요:
+
+1. **기능 목록**: 핵심 기능 5-7개 (테이블 형식)
+2. **데이터 모델**: TypeScript 인터페이스 (핵심 타입만)
+3. **컴포넌트 구조**: 트리 형태로 간단히
+4. **기술 스택**: 한 줄 요약"
+
+echo -e "${GREEN}Planner 에이전트 실행 중...${NC}"
+echo ""
+
+PLANNER_OUTPUT=$(run_agent "planner" "$PLANNER_PROMPT")
+echo "$PLANNER_OUTPUT" | tee "$PROJECT_DIR/01_planning.md"
+echo ""
+
+# Planner 결과 요약 (다음 에이전트에 전달할 핵심 정보)
+PLANNER_SUMMARY=$(extract_summary "$PLANNER_OUTPUT" 80)
+
+# ============================================================
+# Step 2: DESIGNER
+# ============================================================
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}${BOLD}📍 Step 2/5: DESIGNER - 디자인 시스템 & UI 설계${NC}"
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+
+DESIGNER_PROMPT="## 요구사항: $REQUIREMENTS
+
+## Planner 분석 요약
+$PLANNER_SUMMARY
+
+---
+
+## 작업 지시
+**간결하게** 다음을 작성해주세요:
+
+1. **색상 팔레트**: CSS 변수 (primary, gray, semantic 색상만)
+2. **컴포넌트 명세**: 주요 컴포넌트 3-4개의 Props 테이블
+3. **레이아웃**: 메인 화면 ASCII 와이어프레임"
+
+echo -e "${GREEN}Designer 에이전트 실행 중...${NC}"
+echo ""
+
+DESIGNER_OUTPUT=$(run_agent "designer" "$DESIGNER_PROMPT")
+echo "$DESIGNER_OUTPUT" | tee "$PROJECT_DIR/02_design.md"
+echo ""
+
+# Designer 결과 요약
+DESIGNER_SUMMARY=$(extract_summary "$DESIGNER_OUTPUT" 60)
+
+# ============================================================
+# Step 3: BACKEND
+# ============================================================
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}${BOLD}📍 Step 3/5: BACKEND - API & 데이터베이스 설계${NC}"
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+
+BACKEND_PROMPT="## 요구사항: $REQUIREMENTS
+
+## Planner 분석 요약
+$PLANNER_SUMMARY
+
+---
+
+## 작업 지시
+**간결하게** 다음을 작성해주세요:
+
+1. **API 엔드포인트 테이블**: Method, Path, 설명 (5-7개)
+2. **데이터베이스 스키마**: Prisma 모델 (핵심 모델만)
+3. **타입 정의**: 요청/응답 TypeScript 인터페이스"
+
+echo -e "${GREEN}Backend 에이전트 실행 중...${NC}"
+echo ""
+
+BACKEND_OUTPUT=$(run_agent "backend" "$BACKEND_PROMPT")
+echo "$BACKEND_OUTPUT" | tee "$PROJECT_DIR/03_backend.md"
+echo ""
+
+# Backend 결과 요약 (API 테이블 위주)
+BACKEND_SUMMARY=$(extract_summary "$BACKEND_OUTPUT" 50)
+
+# ============================================================
+# Step 4: FRONTEND
+# ============================================================
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}${BOLD}📍 Step 4/5: FRONTEND - UI 컴포넌트 구현${NC}"
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+
+FRONTEND_PROMPT="## 요구사항: $REQUIREMENTS
+
+## 참조 정보
+- 컴포넌트: App, TodoInput, TodoList, TodoItem, TodoFilter
+- 상태: todos 배열, filter (all/active/completed)
+- 스타일: Tailwind CSS 사용
+
+---
+
+## 작업 지시
+다음 React 컴포넌트를 **TypeScript + Tailwind**로 구현해주세요:
+
+1. **types/todo.ts**: Todo, FilterType 타입
+2. **hooks/useTodos.ts**: 상태관리 훅 (LocalStorage 연동)
+3. **components/TodoInput.tsx**: 입력 폼
+4. **components/TodoItem.tsx**: 개별 항목
+5. **components/TodoList.tsx**: 목록 컨테이너
+6. **components/TodoFilter.tsx**: 필터 버튼
+7. **App.tsx**: 메인 앱
+
+완전한 실행 가능한 코드를 작성해주세요."
+
+echo -e "${GREEN}Frontend 에이전트 실행 중...${NC}"
+echo ""
+
+FRONTEND_OUTPUT=$(run_agent "frontend" "$FRONTEND_PROMPT")
+echo "$FRONTEND_OUTPUT" | tee "$PROJECT_DIR/04_frontend.md"
+echo ""
+
+# Frontend 결과 요약 (컴포넌트 목록)
+FRONTEND_SUMMARY=$(extract_summary "$FRONTEND_OUTPUT" 40)
+
+# ============================================================
+# Step 5: QA
+# ============================================================
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${CYAN}${BOLD}📍 Step 5/5: QA - 코드 리뷰 & 테스트${NC}"
+echo -e "${CYAN}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+
+QA_PROMPT="## 요구사항: $REQUIREMENTS
+
+## 구현된 기능
+- Todo CRUD (추가, 조회, 수정, 삭제)
+- 완료 토글
+- 필터링 (전체/진행중/완료)
+- LocalStorage 저장
+
+---
+
+## 작업 지시
+**간결하게** 다음을 작성해주세요:
+
+1. **QA 체크리스트**: 기능별 테스트 항목 (체크박스 형식)
+2. **테스트 코드**: useTodos 훅 테스트 (Vitest)
+3. **보안 검토**: 주의할 점 3-5개"
+
+echo -e "${GREEN}QA 에이전트 실행 중...${NC}"
+echo ""
+
+QA_OUTPUT=$(run_agent "qa" "$QA_PROMPT")
+echo "$QA_OUTPUT" | tee "$PROJECT_DIR/05_qa.md"
+echo ""
+
+# ============================================================
+# Summary
+# ============================================================
+echo -e "${BLUE}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${BLUE}${BOLD}✅ Workflow 완료!${NC}"
+echo -e "${BLUE}${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo ""
+echo -e "${GREEN}📁 생성된 파일:${NC}"
+echo ""
+echo "  📄 $PROJECT_DIR/01_planning.md   - 요구사항 분석 & 아키텍처"
+echo "  📄 $PROJECT_DIR/02_design.md     - 디자인 시스템 & UI 명세"
+echo "  📄 $PROJECT_DIR/03_backend.md    - API & DB 스키마"
+echo "  📄 $PROJECT_DIR/04_frontend.md   - React 컴포넌트 코드"
+echo "  📄 $PROJECT_DIR/05_qa.md         - 코드 리뷰 & 테스트"
+echo ""
+
+# 파일 크기 표시
+echo -e "${YELLOW}📊 파일 통계:${NC}"
+wc -l "$PROJECT_DIR"/*.md | tail -1
+echo ""
+
+echo -e "${YELLOW}💡 결과 확인:${NC}"
+echo "  cat $PROJECT_DIR/04_frontend.md"
+echo "  open $PROJECT_DIR"
+echo ""
