@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../core/providers/providers.dart';
 import '../../shared/theme/app_theme.dart';
+import '../clipboard/clipboard_history_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -13,6 +14,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  int _versionTapCount = 0;
+
   @override
   Widget build(BuildContext context) {
     final currentDevice = ref.watch(currentDeviceProvider);
@@ -20,6 +23,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isDarkMode = settings?.isDarkMode ?? false;
     final autoAccept = settings?.autoAccept ?? false;
     final savePath = settings?.savePath ?? '~/Downloads/CrossDrop';
+    final clipboardReceive = settings?.clipboardReceiveEnabled ?? false;
+    final clipboardAutoSync = settings?.clipboardAutoSync ?? false;
+    final isPremium = settings?.isPremium ?? false;
 
     return Scaffold(
       appBar: AppBar(
@@ -113,6 +119,64 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
                 const Divider(height: 32),
 
+                // Clipboard Section
+                const _SectionHeader(title: '클립보드 동기화'),
+                SwitchListTile(
+                  secondary: const Icon(Icons.content_paste),
+                  title: const Text('클립보드 수신 허용'),
+                  subtitle: const Text('다른 기기가 보낸 텍스트를 클립보드에 복사'),
+                  value: clipboardReceive,
+                  onChanged: (value) async {
+                    await ref
+                        .read(settingsProvider.notifier)
+                        .setClipboardReceiveEnabled(value);
+                  },
+                ),
+                if (Platform.isMacOS || Platform.isWindows || Platform.isLinux)
+                  SwitchListTile(
+                    secondary: const Icon(Icons.sync),
+                    title: Row(
+                      children: [
+                        const Text('자동 동기화'),
+                        const SizedBox(width: 8),
+                        if (!isPremium) _premiumBadge(),
+                      ],
+                    ),
+                    subtitle: const Text('복사하는 순간 허용된 기기로 자동 전송'),
+                    value: isPremium && clipboardAutoSync,
+                    onChanged: (value) async {
+                      if (!isPremium) {
+                        _showPremiumDialog();
+                        return;
+                      }
+                      await ref
+                          .read(settingsProvider.notifier)
+                          .setClipboardAutoSync(value);
+                      ref.read(clipboardSyncServiceProvider).syncWatchState();
+                    },
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.history),
+                  title: Row(
+                    children: [
+                      const Text('클립보드 히스토리'),
+                      const SizedBox(width: 8),
+                      if (!isPremium) _premiumBadge(),
+                    ],
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    if (!isPremium) {
+                      _showPremiumDialog();
+                      return;
+                    }
+                    Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const ClipboardHistoryScreen()));
+                  },
+                ),
+
+                const Divider(height: 32),
+
                 // Network Section
                 const _SectionHeader(title: '네트워크'),
                 const ListTile(
@@ -125,10 +189,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
                 // About Section
                 const _SectionHeader(title: '정보'),
-                const ListTile(
-                  leading: Icon(Icons.info),
-                  title: Text('버전'),
-                  subtitle: Text('1.0.0'),
+                ListTile(
+                  leading: const Icon(Icons.info),
+                  title: const Text('버전'),
+                  subtitle: Text(isPremium ? '1.0.0 (Pro)' : '1.0.0'),
+                  onTap: () async {
+                    _versionTapCount++;
+                    if (_versionTapCount >= 7) {
+                      _versionTapCount = 0;
+                      final next = !isPremium;
+                      await ref.read(settingsProvider.notifier).setPremium(next);
+                      ref.read(clipboardSyncServiceProvider).syncWatchState();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                            content: Text(next
+                                ? 'Pro 모드 활성화 (디버그)'
+                                : 'Pro 모드 비활성화 (디버그)')));
+                      }
+                    }
+                  },
                 ),
                 ListTile(
                   leading: const Icon(Icons.code),
@@ -271,6 +350,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('확인'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _premiumBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: AppColors.primary100,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: const Text(
+        'PRO',
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          color: AppColors.primary600,
+        ),
+      ),
+    );
+  }
+
+  void _showPremiumDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('CrossDrop Pro'),
+        content: const Text(
+          '자동 동기화와 클립보드 히스토리는 Pro 기능입니다.\n\n'
+          '• 복사하는 순간 모든 기기로 자동 동기화\n'
+          '• 최근 클립보드 20개 히스토리\n'
+          '• 무제한 수동 전송 (무료: 하루 3회)',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('닫기'),
           ),
         ],
       ),
