@@ -29,6 +29,7 @@ netsh advfirewall firewall add rule name="CrossDrop TCP Web" dir=in action=allow
 
 > 참고: 최초 실행 시 Windows가 네트워크 액세스 허용 팝업을 띄우면 "개인 네트워크" 허용 선택.
 > 공용(Public) 프로필 네트워크에서는 탐색이 차단될 수 있음 → 네트워크를 "개인"으로 변경.
+> 아웃바운드 트래픽은 Windows 기본값으로 허용되므로 인바운드 규칙만 추가하면 된다.
 
 ## 4. 디버그 실행
 

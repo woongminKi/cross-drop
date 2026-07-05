@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import '../models/device.dart';
 import '../services/device_service.dart';
 import '../services/settings_service.dart';
@@ -85,7 +86,8 @@ class DiscoveryService {
           }
         });
       } catch (e2) {
-        // Ignore - discovery will still work via broadcast responses
+        // Both ports unavailable — discovery cannot receive announcements.
+        debugPrint('DiscoveryService: UDP bind failed on $_udpPort and ${_udpPort + 1}: $e2');
       }
     }
   }
