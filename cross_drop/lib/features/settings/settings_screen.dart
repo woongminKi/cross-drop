@@ -156,10 +156,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   String _formatPath(String path) {
-    // Replace home directory with ~
-    final home = '/Users/${path.split('/Users/').last.split('/').first}';
-    if (path.startsWith(home)) {
-      return path.replaceFirst(home, '~');
+    if (Platform.isMacOS && path.contains('/Users/')) {
+      final home = '/Users/${path.split('/Users/').last.split('/').first}';
+      if (path.startsWith(home)) {
+        return path.replaceFirst(home, '~');
+      }
     }
     return path;
   }
