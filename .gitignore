@@ -1,5 +1,6 @@
 .DS_Store
 .omc/
+.claude/
 
 # multi-agent-system (Node)
 multi-agent-system/node_modules/
