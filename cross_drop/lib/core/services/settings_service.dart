@@ -8,6 +8,12 @@ class AppSettings {
   bool autoAccept;
   bool isDarkMode;
   bool isDiscoverable;
+  bool isPremium;
+  bool clipboardReceiveEnabled;
+  bool clipboardAutoSync;
+  int clipboardSendCount;
+  String clipboardSendDate;
+  List<String> clipboardAllowedDeviceIds;
 
   AppSettings({
     required this.deviceName,
@@ -15,7 +21,13 @@ class AppSettings {
     this.autoAccept = false,
     this.isDarkMode = false,
     this.isDiscoverable = true,
-  });
+    this.isPremium = false,
+    this.clipboardReceiveEnabled = false,
+    this.clipboardAutoSync = false,
+    this.clipboardSendCount = 0,
+    this.clipboardSendDate = '',
+    List<String>? clipboardAllowedDeviceIds,
+  }) : clipboardAllowedDeviceIds = clipboardAllowedDeviceIds ?? [];
 
   Map<String, dynamic> toJson() => {
         'deviceName': deviceName,
@@ -23,6 +35,12 @@ class AppSettings {
         'autoAccept': autoAccept,
         'isDarkMode': isDarkMode,
         'isDiscoverable': isDiscoverable,
+        'isPremium': isPremium,
+        'clipboardReceiveEnabled': clipboardReceiveEnabled,
+        'clipboardAutoSync': clipboardAutoSync,
+        'clipboardSendCount': clipboardSendCount,
+        'clipboardSendDate': clipboardSendDate,
+        'clipboardAllowedDeviceIds': clipboardAllowedDeviceIds,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -32,6 +50,13 @@ class AppSettings {
       autoAccept: json['autoAccept'] as bool? ?? false,
       isDarkMode: json['isDarkMode'] as bool? ?? false,
       isDiscoverable: json['isDiscoverable'] as bool? ?? true,
+      isPremium: json['isPremium'] as bool? ?? false,
+      clipboardReceiveEnabled: json['clipboardReceiveEnabled'] as bool? ?? false,
+      clipboardAutoSync: json['clipboardAutoSync'] as bool? ?? false,
+      clipboardSendCount: json['clipboardSendCount'] as int? ?? 0,
+      clipboardSendDate: json['clipboardSendDate'] as String? ?? '',
+      clipboardAllowedDeviceIds:
+          (json['clipboardAllowedDeviceIds'] as List?)?.cast<String>() ?? [],
     );
   }
 
@@ -41,6 +66,12 @@ class AppSettings {
     bool? autoAccept,
     bool? isDarkMode,
     bool? isDiscoverable,
+    bool? isPremium,
+    bool? clipboardReceiveEnabled,
+    bool? clipboardAutoSync,
+    int? clipboardSendCount,
+    String? clipboardSendDate,
+    List<String>? clipboardAllowedDeviceIds,
   }) {
     return AppSettings(
       deviceName: deviceName ?? this.deviceName,
@@ -48,6 +79,13 @@ class AppSettings {
       autoAccept: autoAccept ?? this.autoAccept,
       isDarkMode: isDarkMode ?? this.isDarkMode,
       isDiscoverable: isDiscoverable ?? this.isDiscoverable,
+      isPremium: isPremium ?? this.isPremium,
+      clipboardReceiveEnabled: clipboardReceiveEnabled ?? this.clipboardReceiveEnabled,
+      clipboardAutoSync: clipboardAutoSync ?? this.clipboardAutoSync,
+      clipboardSendCount: clipboardSendCount ?? this.clipboardSendCount,
+      clipboardSendDate: clipboardSendDate ?? this.clipboardSendDate,
+      clipboardAllowedDeviceIds:
+          clipboardAllowedDeviceIds ?? this.clipboardAllowedDeviceIds,
     );
   }
 }
