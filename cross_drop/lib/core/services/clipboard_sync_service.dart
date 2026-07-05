@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:clipboard_watcher/clipboard_watcher.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import '../models/device.dart';
@@ -15,6 +16,9 @@ enum ClipboardSendResult { sent, rejected, quotaExceeded, failed }
 /// (or just broadcast ourselves) must not be re-broadcast when the local
 /// clipboard-change event fires for it.
 class ClipboardLoopGuard {
+  // Known v1 trade-off: we only remember the last external text, so
+  // intentionally re-copying the exact same text right after receiving it
+  // won't propagate. Acceptable for v1; revisit if users report it.
   String? _lastExternalText;
 
   void markExternal(String text) {
@@ -72,6 +76,7 @@ class ClipboardSyncService with ClipboardListener {
       StreamController<List<ClipboardHistoryEntry>>.broadcast();
 
   bool _watching = false;
+  bool _broadcasting = false;
 
   List<ClipboardHistoryEntry> get history => List.unmodifiable(_history);
   Stream<List<ClipboardHistoryEntry>> get historyStream =>
@@ -111,9 +116,8 @@ class ClipboardSyncService with ClipboardListener {
     }
 
     final currentDevice = await DeviceService.getCurrentDevice();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
     try {
-      final client = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 3);
       final request = await client.postUrl(
         Uri.parse('http://${device.ip}:53318/clipboard'),
       );
@@ -137,6 +141,8 @@ class ClipboardSyncService with ClipboardListener {
       return ClipboardSendResult.failed;
     } catch (_) {
       return ClipboardSendResult.failed;
+    } finally {
+      client.close(force: true);
     }
   }
 
@@ -169,13 +175,20 @@ class ClipboardSyncService with ClipboardListener {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text ?? '';
     if (!loopGuard.shouldPropagate(text)) return;
+    if (_broadcasting) return;
+    _broadcasting = true;
     // Mark before sending so repeated change events for the same text
     // don't trigger duplicate broadcasts.
     loopGuard.markExternal(text);
 
-    final devices = onlineDevices?.call() ?? const <Device>[];
-    for (final device in devices) {
-      await sendTo(device, text);
+    try {
+      final devices = onlineDevices?.call() ?? const <Device>[];
+      for (final device in devices) {
+        final result = await sendTo(device, text);
+        if (result == ClipboardSendResult.quotaExceeded) break;
+      }
+    } finally {
+      _broadcasting = false;
     }
   }
 
@@ -191,7 +204,9 @@ class ClipboardSyncService with ClipboardListener {
         ..addAll(list.map(
             (e) => ClipboardHistoryEntry.fromJson(e as Map<String, dynamic>)));
       _historyController.add(history);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('ClipboardSyncService: history load failed: $e');
+    }
   }
 
   Future<void> _addHistory(ClipboardHistoryEntry entry) async {
@@ -206,7 +221,9 @@ class ClipboardSyncService with ClipboardListener {
       final file = await _historyFile();
       await file.writeAsString(
           jsonEncode(_history.map((e) => e.toJson()).toList()));
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('ClipboardSyncService: history save failed: $e');
+    }
   }
 
   Future<File> _historyFile() async {

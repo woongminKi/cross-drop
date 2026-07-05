@@ -259,11 +259,30 @@ class TransferServer {
   }
 
   Future<void> _handleClipboard(HttpRequest request) async {
-    final body = await utf8.decoder.bind(request).join();
-    final json = jsonDecode(body) as Map<String, dynamic>;
+    // Clipboard sync is text-only; cap the body at 1 MiB.
+    if (request.contentLength > 1024 * 1024) {
+      request.response.statusCode = HttpStatus.badRequest;
+      request.response.write(jsonEncode({'status': 'invalid'}));
+      return;
+    }
 
-    final senderJson = json['sender'] as Map<String, dynamic>?;
-    final text = json['text'] as String? ?? '';
+    final body = await utf8.decoder.bind(request).join();
+
+    final Map<String, dynamic>? senderJson;
+    final String text;
+    try {
+      final json = jsonDecode(body) as Map<String, dynamic>;
+      senderJson = json['sender'] as Map<String, dynamic>?;
+      text = json['text'] as String? ?? '';
+    } on FormatException {
+      request.response.statusCode = HttpStatus.badRequest;
+      request.response.write(jsonEncode({'status': 'invalid'}));
+      return;
+    } on TypeError {
+      request.response.statusCode = HttpStatus.badRequest;
+      request.response.write(jsonEncode({'status': 'invalid'}));
+      return;
+    }
 
     if (senderJson == null || text.isEmpty) {
       request.response.statusCode = HttpStatus.badRequest;
