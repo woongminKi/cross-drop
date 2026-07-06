@@ -53,18 +53,16 @@
 
 ## 2. 남은 작업 (사용자 검증)
 
-### 2-1. macOS 수동 검증 (Task 13) — ⚠️ 선행 조건 있음
+### 2-1. macOS 수동 검증 (Task 13) — ✅ 빌드 환경 수정 완료 (2026-07-06)
 
-macOS 빌드가 현재 실패하는 원인 진단 완료: **Apple Silicon(arm64) Mac에 Flutter Dart SDK 캐시가 x86_64(Intel)로 설치됨** (`/opt/homebrew/share/flutter/bin/cache`). 과거 Rosetta 터미널에서 flutter 실행 시 잘못된 캐시가 받아진 것.
+macOS 빌드 실패 원인 두 가지를 발견해 모두 수정함:
 
-수정 방법 (미실행 — 승인 대기):
+1. **Flutter Dart SDK 캐시가 x86_64(Intel)로 설치됨** — 과거 Rosetta 터미널에서 받아진 캐시. `/opt/homebrew/share/flutter/bin/cache` 삭제 후 arm64 캐시 재다운로드로 해결
+2. **`macos/Runner.xcodeproj`에 `ARCHS = x86_64` 하드코딩** (3개 빌드 구성) — arm64 데스티네이션이 차단되던 원인. 제거하여 기본 아키텍처로 복원
 
-```bash
-rm -rf /opt/homebrew/share/flutter/bin/cache
-flutter doctor   # arm64 네이티브 캐시 자동 재다운로드 (수 분 소요)
-```
+수정 후 `flutter build macos --debug` 성공 확인 (arm64 네이티브 바이너리 생성).
 
-이후 검증 절차:
+남은 검증 절차:
 
 1. `cd cross_drop && flutter run -d macos`
 2. 설정 → 버전 항목 7회 연속 탭 → 프리미엄(PRO) 토글 확인
