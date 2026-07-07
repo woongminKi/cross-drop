@@ -48,6 +48,8 @@
 - 원격 저장소: https://github.com/woongminKi/cross-drop
 - `feature/windows-clipboard-sync` push 완료
 - 원격 `main`은 예전 웹 버전(frontend/backend/shared)이 있어 **그대로 둠** (사용자 결정, 2026-07-06). Flutter 프로젝트와 히스토리가 달라 병합/덮어쓰기는 추후 결정
+- macOS 빌드 환경 수정 완료 (커밋 `177547c`): Flutter arm64 캐시 재설치 + `ARCHS=x86_64` 하드코딩 제거
+- GitHub Actions Windows 빌드 워크플로우 추가 (커밋 `77cdd88`) — 아래 2-2 참고
 
 ---
 
@@ -68,13 +70,22 @@ macOS 빌드 실패 원인 두 가지를 발견해 모두 수정함:
 2. 설정 → 버전 항목 7회 연속 탭 → 프리미엄(PRO) 토글 확인
 3. 클립보드 보내기/받기 테스트 (수신 기기에서 opt-in 필요)
 
-### 2-2. Windows PC 실기기 검증
+### 2-2. Windows PC 실기기 검증 — 🔧 CI 빌드 방식 도입 (진행 중, 2026-07-06)
 
-```bash
-git clone -b feature/windows-clipboard-sync https://github.com/woongminKi/cross-drop.git
-```
+Windows PC에 git/node/Flutter/VS가 전혀 없는 환경이라, 로컬 빌드 대신 **GitHub Actions로 원격 빌드 → .exe 다운로드** 방식으로 전환.
 
-이후 `docs/windows-build-checklist.md` 순서대로: VS 2022 확인 → 방화벽 허용 → 빌드 → 기기 탐색 → 파일 송수신 → 클립보드 동기화 테스트.
+- `.github/workflows/windows-build.yml` 추가 (커밋 `77cdd88`): `feature/windows-clipboard-sync` push 시 `windows-latest` 러너가 `flutter build windows --release` 실행 → `crossdrop-windows` 아티팩트(zip) 업로드
+- **⚠️ 첫 실행(Run #1) 실패**: "Build Windows release" 단계에서 실패. 실패 로그 확인에 GitHub 관리자 인증(`gh auth login`)이 필요해 원인 미확정 상태
+  - 확인 경로: https://github.com/woongminKi/cross-drop/actions
+  - 흔한 원인 후보: Flutter 버전 불일치, 플러그인의 Windows 미지원, C++ 컴파일 오류 → 로그 확보 후 수정 예정
+
+**빌드 성공 시 Windows PC 검증 절차 (설치 불필요):**
+1. 브라우저로 GitHub Actions 페이지 접속 → 성공한 실행 → `crossdrop-windows` 아티팩트 zip 다운로드
+2. 압축 해제 후 `cross_drop.exe` 실행 (USB 이동 가능)
+3. 첫 실행 시 Windows 방화벽 팝업 "허용" 클릭
+4. `docs/windows-build-checklist.md`의 기기 탐색 → 파일 송수신 → 클립보드 동기화 테스트 진행
+
+> 참고: macOS에서는 Windows 크로스 빌드 불가(Flutter 제약)라 CI 빌드가 최선. 로컬 빌드하려면 Windows에 Flutter SDK + Visual Studio 2022 설치 필요.
 
 ### 2-3. 검증 완료 후
 
